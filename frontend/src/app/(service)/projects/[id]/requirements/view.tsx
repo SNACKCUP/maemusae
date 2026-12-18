@@ -12,30 +12,10 @@ import { SourcesPanel } from "../../../_components/SourcesPanel";
 import { Viewer } from "../../../_components/Viewer";
 import { ANALYZING_LABELS, REFINING_LABELS, Workspace } from "../../../_components/Workspace";
 import { Btn, PageHead, Pill, card } from "../../../_components/ui";
+import { failText, isSetupFail } from "../../../_lib/analysisFail";
 import { apiError, type ApiAnalysisRun } from "../../../_lib/api";
 import { DOC_STATUS, docStatus } from "../../../_lib/labels";
 import { useAfterAnalysis, useAnalysis, useAnalyze, useRequirementsDoc, useUploadSource } from "../../../_lib/queries";
-
-// 분석 실패 이유 (서버 error_code). 그 밖의 코드는 기본 문구
-const FAIL_TEXT: Record<string, string> = {
-  LLM_TIMEOUT: "AI 응답이 너무 늦어 멈췄어요.",
-  LLM_PROVIDER_ERROR: "AI 서비스에 연결하지 못했어요.",
-  LLM_RATE_LIMITED: "AI 요청이 몰려 멈췄어요.",
-  LLM_BAD_OUTPUT: "AI 답을 읽지 못했어요.",
-  ANALYSIS_INTERRUPTED: "서버가 다시 시작되어 분석이 멈췄어요.",
-};
-// 다시 시도해도 같은 결과인 설정 문제 (서버 운영자가 고쳐야 함). "잠시 후 다시 시도" 를 붙이지 않는다
-const SETUP_FAIL_TEXT: Record<string, string> = {
-  LLM_NOT_CONFIGURED: "AI 키가 설정되지 않아 분석할 수 없어요. 관리자에게 문의해 주세요.",
-  LLM_AUTH_FAILED: "AI 키가 올바르지 않아 분석할 수 없어요. 관리자에게 문의해 주세요.",
-  LLM_QUOTA_EXCEEDED: "AI 사용 한도를 모두 써서 분석할 수 없어요. 관리자에게 문의해 주세요.",
-  // 개인 AI 키로 돌 때 (마이페이지에서 고칠 수 있음)
-  MMS_AI_KEY_REQUIRED: "AI 키가 없어 분석할 수 없어요. 마이페이지에서 내 AI 키를 등록해 주세요.",
-  MMS_AI_KEY_INVALID: "내 AI 키가 올바르지 않아 분석할 수 없어요. 마이페이지에서 키를 확인해 주세요.",
-  MMS_AI_KEY_QUOTA_EXCEEDED: "내 AI 키의 사용 한도를 모두 써서 분석할 수 없어요. 공급자 사이트에서 한도를 확인해 주세요.",
-};
-const failText = (code: string | null) =>
-  (code && SETUP_FAIL_TEXT[code]) || `${(code && FAIL_TEXT[code]) || "분석하지 못했어요."} 잠시 후 다시 시도해 주세요.`;
 
 export default function RequirementsPage() {
   const { id } = useParams<{ id: string }>();
@@ -62,7 +42,8 @@ export default function RequirementsPage() {
     if (prev === undefined || !run || run.status === "RUNNING") return;
     if (prev && prev.run_id === run.run_id && prev.status !== "RUNNING") return;
     afterAnalysis();
-    if (run.status === "FAILED") toast.error(failText(run.error_code));
+    // 설정 문제(키 오류 등)는 다시 해도 같으니 사용자가 닫을 때까지 남긴다
+    if (run.status === "FAILED") toast.error(failText(run.error_code), isSetupFail(run.error_code) ? { duration: Infinity, closeButton: true } : undefined);
     else toast.success(run.run_type === "REFINE" ? "다시 분류를 마쳤어요. 바뀐 후보를 확인해 주세요." : "분석을 마쳤어요.");
   }, [run, afterAnalysis]);
 

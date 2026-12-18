@@ -233,3 +233,13 @@ def test_override_context_restores():
     with override_chat_model(model):
         assert get_chat_model() is model
     assert client._override is None
+
+
+def test_provider_error_logs_error_kind(fake_llm, caplog):
+    """같은 LLM_AUTH_FAILED 라도 키 오류(401)와 모델 권한 없음(403)을 로그로 구분할 수 있어야 함"""
+    fake_llm.responses.append(_provider_error("PermissionDeniedError", code="model_not_found"))
+    with caplog.at_level(logging.INFO, logger="app.llm"), pytest.raises(LLMError) as e:
+        invoke_structured(load_prompt(PROMPT), MeetingSummary, {"notes": NOTES})
+    assert e.value.code == "LLM_AUTH_FAILED"
+    assert "provider_error=PermissionDeniedError/model_not_found" in caplog.text
+    assert "sk-secret" not in caplog.text

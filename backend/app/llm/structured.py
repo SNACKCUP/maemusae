@@ -5,7 +5,8 @@
 - 입력이 LLM_MAX_INPUT_CHARS 를 넘으면 413 LLM_INPUT_TOO_LONG (호출하지 않음)
 - 응답 형식이 스키마와 다르면 LLM_OUTPUT_RETRIES 번 다시 묻고, 그래도 다르면 502 LLM_BAD_OUTPUT
 - 공급자 오류는 errors.translate() 로 바꿉니다 (시간 초과 504, 한도 429, 설정 503 등)
-- 로그: 공급자·모델·소요 시간·결과·오류 코드만. 프롬프트·응답 내용·토큰 사용량은 남기지 않습니다.
+- 로그: 공급자·모델·소요 시간·결과·오류 코드, 공급자 오류는 그 종류(예외 이름/공급자 코드)만.
+  프롬프트·응답 내용·토큰 사용량·공급자 오류 메시지(키 일부가 들어 있을 수 있음)는 남기지 않습니다.
 """
 
 import logging
@@ -50,7 +51,7 @@ def invoke_structured[T: BaseModel](
     chain = prompt | model.with_structured_output(schema)
     provider, name = llm_settings.llm_provider, _model_name(model)
     started = time.perf_counter()
-    outcome, code = "error", None
+    outcome, code, provider_error = "error", None, None
     try:
         for attempt in range(llm_settings.llm_output_retries + 1):
             try:
@@ -71,13 +72,16 @@ def invoke_structured[T: BaseModel](
     except Exception as e:
         err = translate(e)
         code = err.code
+        # 같은 코드라도 원인이 다를 수 있음 (LLM_AUTH_FAILED = 401 키 오류 또는 403 모델 권한 없음)
+        provider_error = f"{type(e).__name__}/{getattr(e, 'code', None)}"
         raise err from e
     finally:
         logger.info(
-            "LLM 호출 provider=%s model=%s outcome=%s code=%s duration_ms=%.0f",
+            "LLM 호출 provider=%s model=%s outcome=%s code=%s provider_error=%s duration_ms=%.0f",
             provider,
             name,
             outcome,
             code or "-",
+            provider_error or "-",
             (time.perf_counter() - started) * 1000,
         )
