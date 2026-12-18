@@ -8,9 +8,11 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { AiPromptInput, useAuth } from "@/meerkit";
 
+import { failText } from "../_lib/analysisFail";
 import { apiError, apiErrorCode, type ApiDocument, type ApiRequirement, type NoteField, type RequirementChanges, type RequirementFilter } from "../_lib/api";
 import { readLastViewed, writeLastViewed } from "../_lib/lastViewed";
 import {
+  useAnalysis,
   useAnalyze,
   useBulkUpdateRequirements,
   useCategories,
@@ -53,6 +55,8 @@ export function Workspace({ projectId, doc, isAdmin, readOnly }: { projectId: st
   const kinds = useReqKinds();
   const { data: sources = [] } = useSources(projectId, docId);
   const priorities = usePriorities();
+  // 마지막 분석·다시 분류가 실패했으면 다음 성공 전까지 화면에 남긴다 (알림은 몇 초 뒤 사라지고, 후보가 있으면 문서는 READY 라 다른 표시가 없음)
+  const { data: lastRun } = useAnalysis(projectId, docId);
 
   // 필터는 서버로 보낸다. 검색어는 0.3초 쉬었다가 보낸다
   const [filter, setFilter] = useState(NO_FILTER);
@@ -193,6 +197,12 @@ export function Workspace({ projectId, doc, isAdmin, readOnly }: { projectId: st
 
   return (
     <div className="grid gap-6">
+      {lastRun?.status === "FAILED" && (
+        <p role="alert" className="rounded-[24px] border-2 border-[#b3261e] bg-white px-6 py-4 text-sm font-medium text-[#b3261e]">
+          {lastRun.finished_at && `${fmtTime(lastRun.finished_at)}에 `}
+          {lastRun.run_type === "REFINE" ? "다시 분류" : "다시 분석"}가 실패해서 후보는 그 전 그대로예요. {failText(lastRun.error_code)}
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3" data-rise>
         <p className="text-sm text-[#6c6a62]">
           작업 중
